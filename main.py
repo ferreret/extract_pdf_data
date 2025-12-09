@@ -2,6 +2,7 @@ import os
 import sys
 import argparse
 import concurrent.futures
+import datetime
 from typing import List, Optional, Callable, Dict, Any, Union
 
 from dotenv import load_dotenv
@@ -14,6 +15,7 @@ from src.config.settings import (
     GENAI_MODELS,
     REQUESTY_MODELS,
     MAX_WORKERS,
+    GENAI_PRICING,
 )
 from src.utils.logger import get_logger, info, warning, error
 from src.processors.genai_processor import process_with_genai
@@ -263,6 +265,74 @@ def show_model_selection_menu(models: dict, option_name: str) -> str:
             sys.exit(0)
 
 
+def calculate_genai_cost(model: str, input_tokens: int, output_tokens: int) -> str:
+    """Calculate the cost for GenAI models.
+
+    Args:
+        model: The model name.
+        input_tokens: Number of input tokens.
+        output_tokens: Number of output tokens.
+
+    Returns:
+        The calculated cost as a string, or "N/A" if model not found.
+    """
+    if model not in GENAI_PRICING:
+        info(
+            f"Model '{model}' not found in GENAI_PRICING keys: {list(GENAI_PRICING.keys())}"
+        )
+        return "N/A"
+
+    pricing = GENAI_PRICING[model]
+    cost = 0.0
+
+    if model == "gemini-3-pro-preview":
+        # Simplified logic: assuming request size dictates the pricing tier for the whole request
+        if input_tokens <= 200000:
+            input_price = pricing["input_le_200k"]
+            output_price = pricing["output_le_200k"]
+        else:
+            input_price = pricing["input_gt_200k"]
+            output_price = pricing["output_gt_200k"]
+
+        cost = (input_tokens / 1_000_000 * input_price) + (
+            output_tokens / 1_000_000 * output_price
+        )
+
+    elif model == "gemini-flash-latest":
+        cost = (input_tokens / 1_000_000 * pricing["input"]) + (
+            output_tokens / 1_000_000 * pricing["output"]
+        )
+
+    return f"{cost:.6f}"
+
+
+def log_cost(
+    filename: str,
+    processor: str,
+    model: str,
+    cost: str,
+    duration: Optional[float] = None,
+) -> None:
+    """Log the processing cost and duration to a file.
+
+    Args:
+        filename: Name of the processed file.
+        processor: Processor used (genai or requesty).
+        model: Model used.
+        cost: Cost of the processing.
+        duration: Processing duration in seconds.
+    """
+    try:
+        timestamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        duration_str = f"{duration:.2f}s" if duration is not None else "N/A"
+        log_entry = f"{timestamp} | {filename} | {processor} | {model} | {cost} | {duration_str}\n"
+        with open("processing_costs.log", "a", encoding="utf-8") as log_file:
+            log_file.write(log_entry)
+        info(f"Cost logged: {cost}, Duration: {duration_str}")
+    except Exception as e:
+        error(f"Failed to log cost: {str(e)}")
+
+
 def process_pdf_files(
     choice: str,
     model: str,
@@ -312,7 +382,40 @@ def process_pdf_files(
                 # Wait for all futures to complete
                 for future in concurrent.futures.as_completed(futures):
                     try:
-                        future.result()
+                        result = future.result()
+                        # Extract cost from result
+                        cost = "N/A"
+                        if result and "data" in result:
+                            data = result["data"]
+                            # Check for Direct usage (rare but possible)
+                            if "usage" in data and "cost" in data["usage"]:
+                                cost = str(data["usage"]["cost"])
+
+                            # Check for Nested usage (Standard for GenAI and Requesty)
+                            elif "data" in data and "usage" in data["data"]:
+                                usage = data["data"]["usage"]
+                                if "cost" in usage:
+                                    cost = str(usage["cost"])
+                                elif (
+                                    "prompt_token_count" in usage
+                                    and "candidates_token_count" in usage
+                                ):
+                                    input_tokens = usage.get("prompt_token_count", 0)
+                                    output_tokens = usage.get(
+                                        "candidates_token_count", 0
+                                    )
+                                    cost = calculate_genai_cost(
+                                        model, input_tokens, output_tokens
+                                    )
+
+                        processing_time = result.get("data", {}).get("processing_time")
+                        log_cost(
+                            result.get("filename", "unknown"),
+                            result.get("processor", choice),
+                            result.get("model", model),
+                            cost,
+                            processing_time,
+                        )
                     except Exception as exc:
                         error(f"Generated an exception: {exc}")
         else:
@@ -320,7 +423,39 @@ def process_pdf_files(
             for pdf_file in pdf_files:
                 pdf_path = os.path.join(INPUT_DIRECTORY, pdf_file)
                 info(f"Processing file: {pdf_file}")
-                process_function(pdf_path, model, streaming, include_bboxes)
+                result = process_function(pdf_path, model, streaming, include_bboxes)
+
+                # Extract cost from result
+                cost = "N/A"
+                if result and "data" in result:
+                    data = result["data"]
+                    # Check for Direct usage
+                    if "usage" in data and "cost" in data["usage"]:
+                        cost = str(data["usage"]["cost"])
+
+                    # Check for Nested usage (Standard for GenAI and Requesty)
+                    elif "data" in data and "usage" in data["data"]:
+                        usage = data["data"]["usage"]
+                        if "cost" in usage:
+                            cost = str(usage["cost"])
+                        elif (
+                            "prompt_token_count" in usage
+                            and "candidates_token_count" in usage
+                        ):
+                            input_tokens = usage.get("prompt_token_count", 0)
+                            output_tokens = usage.get("candidates_token_count", 0)
+                            cost = calculate_genai_cost(
+                                model, input_tokens, output_tokens
+                            )
+
+                processing_time = result.get("data", {}).get("processing_time")
+                log_cost(
+                    result.get("filename", pdf_file),
+                    result.get("processor", choice),
+                    result.get("model", model),
+                    cost,
+                    processing_time,
+                )
 
     except OSError as e:
         error(str(e))

@@ -35,6 +35,21 @@ REQUESTY_MODELS = {
 AVAILABLE_MODELS = REQUESTY_MODELS
 
 
+# GenAI Pricing (per 1M tokens)
+GENAI_PRICING = {
+    "gemini-3-pro-preview": {
+        "input_le_200k": 2.00,
+        "output_le_200k": 12.00,
+        "input_gt_200k": 4.00,
+        "output_gt_200k": 18.00,
+    },
+    "gemini-flash-latest": {
+        "input": 0.30,
+        "output": 2.50,
+    },
+}
+
+
 # Logging configuration
 LOGGING_CONFIG = {
     "version": 1,
