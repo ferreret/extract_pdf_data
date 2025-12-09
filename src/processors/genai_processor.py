@@ -462,14 +462,17 @@ class GenAIProcessor:
             #     print(parsed_data.get("raw_response", "No response data"))
             #     print("=" * 80)
 
-            # Save the parsed data to JSON file with format: pdffilename-processor-modeselected-datetime.json
+            # Save the parsed data to JSON file with format: pdffilename--processor--modeselected--bbox_indicator.json
             pdf_basename = os.path.splitext(filename)[0]  # Remove .pdf extension
             # Replace forward slashes in model name with dashes to create valid filename
             safe_model_name = model.replace("/", "-")
 
-            # Add timestamp to filename
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            output_filename = f"{pdf_basename}-genai-{safe_model_name}-{timestamp}.json"
+            # Determine bbox indicator
+            bbox_indicator = "with_bboxes" if include_bboxes else "no_bboxes"
+
+            output_filename = (
+                f"{pdf_basename}--genai--{safe_model_name}--{bbox_indicator}.json"
+            )
 
             # Get the parsed data from the API response
             parsed_data = api_response.get("data", {}).get("parsed_data", {})
