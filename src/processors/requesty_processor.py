@@ -63,7 +63,11 @@ class RequestyProcessor:
         self.logger.debug(f"File validation successful: {pdf_path}")
 
     def send_to_requesty_api(
-        self, file_path: str, model: str, streaming: bool = True
+        self,
+        file_path: str,
+        model: str,
+        streaming: bool = True,
+        include_bboxes: bool = False,
     ) -> Dict[str, Any]:
         """Send the PDF to Requesty API using the specified model.
 
@@ -105,8 +109,13 @@ class RequestyProcessor:
             with open(
                 os.path.join(
                     os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
+                    os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
                     "prompts",
-                    "requesty_system_prompt.md",
+                    (
+                        "requesty_system_prompt_with_bboxes.md"
+                        if include_bboxes
+                        else "requesty_system_prompt.md"
+                    ),
                 ),
                 "r",
                 encoding="utf-8",
@@ -305,7 +314,11 @@ class RequestyProcessor:
             raise
 
     def process(
-        self, pdf_path: str, model: str, streaming: bool = True
+        self,
+        pdf_path: str,
+        model: str,
+        streaming: bool = True,
+        include_bboxes: bool = False,
     ) -> Dict[str, Any]:
         """Process a PDF file using Requesty method.
 
@@ -327,7 +340,9 @@ class RequestyProcessor:
             )
 
             # Send to Requesty API for analysis with selected model
-            api_response = self.send_to_requesty_api(pdf_path, model, streaming)
+            api_response = self.send_to_requesty_api(
+                pdf_path, model, streaming, include_bboxes
+            )
 
             # Log the API response to terminal with pretty formatting
             self.logger.info("API Response received successfully")
@@ -529,7 +544,7 @@ class RequestyProcessor:
 
 
 def process_with_requesty(
-    pdf_path: str, model: str, streaming: bool = True
+    pdf_path: str, model: str, streaming: bool = True, include_bboxes: bool = False
 ) -> Dict[str, Any]:
     """Process a PDF file using the Requesty method.
 
@@ -544,7 +559,7 @@ def process_with_requesty(
     """
     try:
         processor = RequestyProcessor()
-        result = processor.process(pdf_path, model, streaming)
+        result = processor.process(pdf_path, model, streaming, include_bboxes)
         info(f"Successfully processed {os.path.basename(pdf_path)} with Requesty")
         if result.get("output_file"):
             info(f"Results saved to {result['output_file']}")

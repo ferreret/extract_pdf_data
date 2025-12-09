@@ -86,7 +86,11 @@ class GenAIProcessor:
         self.logger.debug(f"File validation successful: {pdf_path}")
 
     def send_to_genai_api(
-        self, file_path: str, model: str, streaming: bool = True
+        self,
+        file_path: str,
+        model: str,
+        streaming: bool = True,
+        include_bboxes: bool = False,
     ) -> Dict[str, Any]:
         """Send the PDF to GenAI API using the specified model.
 
@@ -108,8 +112,13 @@ class GenAIProcessor:
             with open(
                 os.path.join(
                     os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
+                    os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
                     "prompts",
-                    "genai_system_prompt.md",
+                    (
+                        "genai_system_prompt_with_bboxes.md"
+                        if include_bboxes
+                        else "genai_system_prompt.md"
+                    ),
                 ),
                 "r",
                 encoding="utf-8",
@@ -404,7 +413,11 @@ class GenAIProcessor:
             raise
 
     def process(
-        self, pdf_path: str, model: str, streaming: bool = True
+        self,
+        pdf_path: str,
+        model: str,
+        streaming: bool = True,
+        include_bboxes: bool = False,
     ) -> Dict[str, Any]:
         """Process a PDF file using GenAI method.
 
@@ -427,7 +440,9 @@ class GenAIProcessor:
             )
 
             # Send to GenAI API for analysis with selected model
-            api_response = self.send_to_genai_api(pdf_path, model, streaming)
+            api_response = self.send_to_genai_api(
+                pdf_path, model, streaming, include_bboxes
+            )
 
             # Log the API response to terminal with pretty formatting
             self.logger.info("API Response received successfully")
@@ -677,7 +692,7 @@ class GenAIProcessor:
 
 
 def process_with_genai(
-    pdf_path: str, model: str, streaming: bool = True
+    pdf_path: str, model: str, streaming: bool = True, include_bboxes: bool = False
 ) -> Dict[str, Any]:
     """Process a PDF file using the GenAI method.
 
@@ -692,7 +707,7 @@ def process_with_genai(
     """
     try:
         processor = GenAIProcessor()
-        result = processor.process(pdf_path, model, streaming)
+        result = processor.process(pdf_path, model, streaming, include_bboxes)
         info(f"Successfully processed {os.path.basename(pdf_path)} with GenAI")
         if result.get("output_file"):
             info(f"Results saved to {result['output_file']}")

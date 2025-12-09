@@ -2,7 +2,7 @@ import os
 import sys
 import argparse
 import concurrent.futures
-from typing import List, Optional, Callable, Dict, Any
+from typing import List, Optional, Callable, Dict, Any, Union
 
 from dotenv import load_dotenv
 
@@ -71,7 +71,9 @@ def demonstrate_logging():
         logger.exception("An exception occurred during division")
 
 
-def get_processing_function(choice: str) -> Callable[[str, str, bool], Dict[str, Any]]:
+def get_processing_function(
+    choice: str,
+) -> Callable[[str, str, bool, bool], Dict[str, Any]]:
     """Get the appropriate processing function based on the choice.
 
     Args:
@@ -137,6 +139,27 @@ def validate_and_normalize_choice(choice: Optional[str]) -> str:
         raise ValueError(f"Invalid choice: {choice}. Must be 1, 2, genai, or requesty.")
 
     return normalized_choice
+
+
+def get_bbox_choice() -> bool:
+    """Prompt the user to select whether to include bounding boxes for tests.
+
+    Returns:
+        True if bounding boxes should be included, False otherwise.
+    """
+    while True:
+        try:
+            choice_input = (
+                input("\nInclude bounding boxes for tests? (y/n) [n]: ").strip().lower()
+            )
+            if choice_input in ["", "n", "no"]:
+                return False
+            if choice_input in ["y", "yes"]:
+                return True
+            warning("Invalid choice. Please enter 'y' or 'n'.")
+        except EOFError:
+            error("No input received. Exiting program.")
+            sys.exit(1)
 
 
 def get_streaming_choice() -> bool:
@@ -241,7 +264,11 @@ def show_model_selection_menu(models: dict, option_name: str) -> str:
 
 
 def process_pdf_files(
-    choice: str, model: str, streaming: bool = True, is_concurrent: bool = False
+    choice: str,
+    model: str,
+    streaming: bool = True,
+    is_concurrent: bool = False,
+    include_bboxes: bool = False,
 ) -> None:
     """Process all PDF files in the input directory using the specified method.
 
@@ -249,7 +276,9 @@ def process_pdf_files(
         choice: The processing method to use ("genai" or "requesty").
         model: The selected AI model to use for processing.
         streaming: Whether to use streaming for API responses.
+        streaming: Whether to use streaming for API responses.
         is_concurrent: Whether to use concurrent execution.
+        include_bboxes: Whether to include bounding boxes for tests.
     """
     try:
         pdf_files = find_pdf_files(INPUT_DIRECTORY)
@@ -275,7 +304,9 @@ def process_pdf_files(
                     # Submit task to executor. Note: streaming is forced to False for concurrent execution usually,
                     # but we pass the value provided (which should be False from start_process logic).
                     futures.append(
-                        executor.submit(process_function, pdf_path, model, streaming)
+                        executor.submit(
+                            process_function, pdf_path, model, streaming, include_bboxes
+                        )
                     )
 
                 # Wait for all futures to complete
@@ -289,7 +320,7 @@ def process_pdf_files(
             for pdf_file in pdf_files:
                 pdf_path = os.path.join(INPUT_DIRECTORY, pdf_file)
                 info(f"Processing file: {pdf_file}")
-                process_function(pdf_path, model, streaming)
+                process_function(pdf_path, model, streaming, include_bboxes)
 
     except OSError as e:
         error(str(e))
@@ -348,8 +379,12 @@ def start_process(choice: Optional[str] = None) -> None:
         streaming = get_streaming_choice()
         info(f"Streaming enabled: {streaming}")
 
+    # Get bounding box preference
+    include_bboxes = get_bbox_choice()
+    info(f"Include bounding boxes: {include_bboxes}")
+
     # Process all PDF files with the selected method, model, and preferences
-    process_pdf_files(choice, selected_model, streaming, is_concurrent)
+    process_pdf_files(choice, selected_model, streaming, is_concurrent, include_bboxes)
 
 
 def parse_arguments() -> argparse.Namespace:
